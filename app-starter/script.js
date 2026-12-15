@@ -31,12 +31,22 @@ function saveKey(id, key) {
 }
 
 // ---------- Step 1: one function for all requests ----------
-async function request(path, options) {
+async function request(path, options = null) {
   // TODO 1: fetch API + path with options
   // TODO 2: read the JSON into data
   // TODO 3: if response.ok is false, throw new Error(data.error)
   // TODO 4: return data
+
+  const response = await fetch(API + path, options);
+  const data = await response.json();
+
+  if(!response.ok)throw new Error(data.error);
+
+  return data;
+
+
 }
+
 
 // ---------- Step 2: show the posts (GET) ----------
 // Ready: builds one element with a text.
@@ -84,6 +94,13 @@ function renderPosts(posts) {
 async function loadPosts() {
   // TODO (Step 2): get the posts with request("/posts") and give them to renderPosts
   // TODO (Step 3): call showLoading() first, then use try / catch with showError
+  showLoading();
+  try{
+  const posts = await request('/posts');
+  renderPosts(posts);
+  } catch(error){
+    showError(error.message);
+  }
 }
 
 // ---------- Step 3: loading and error (ready) ----------
@@ -112,6 +129,11 @@ function sendJson(path, method, body, key) {
   // TODO 1: make headers with "Content-Type": "application/json"
   // TODO 2: if there is a key, add the header "X-Post-Key"
   // TODO 3: return request(path, { method, headers, body }) with the body as JSON text
+  const headers = {"Content-Type": "application/json"};
+  if (key){
+    headers["X-Post-Key"] = key;
+  }
+  return request(path, {method, headers, body: JSON.stringify(body)});
 }
 
 async function submitForm(event) {
@@ -123,12 +145,19 @@ async function submitForm(event) {
   const author = authorInput.value;
   const title = titleInput.value;
   const text = textInput.value;
-
-  try {
-    // TODO 1: POST { author, title, text } to "/posts" with sendJson
+  // TODO 1: POST { author, title, text } to "/posts" with sendJson
     // TODO 2: save the key with saveKey
     // TODO 3: save the name: localStorage.setItem("newsAuthor", author)
     // (Step 6 adds the PUT for editing here)
+
+  try {
+    if (editingId === null) {
+      const post = await sendJson("/posts", "POST", { author, title, text });
+      saveKey(post.id, post.key);
+      localStorage.setItem("newsAuthor", author);
+    } else {
+      await sendJson("/posts/" + editingId, "PUT", { title, text }, getKeys()[editingId]);
+    }
 
     resetForm();
     await loadPosts();
@@ -139,13 +168,27 @@ async function submitForm(event) {
   }
 }
 
+
 // ---------- Step 5: delete a post (DELETE) ----------
-async function deletePost(id) {
-  // TODO 1: ask confirm("Delete this post?"), stop if the answer is false
+// TODO 1: ask confirm("Delete this post?"), stop if the answer is false
   // TODO 2: in try: request("/posts/" + id) with method "DELETE" and the header X-Post-Key
   // TODO 3: if editingId is this id, call resetForm()
   // TODO 4: load the posts again; in catch call showError
+  
+async function deletePost(id) {
+  if(!confirm("Delete this post?")) return;
+  try{
+   await request("/posts/" + id, {method: "DELETE", headers: {"X-Post-Key": getKeys()[id]}});
+     
+   if(editingId === id){
+    resetForm()
+    }
+    await loadPosts();
+  }catch (error){
+    showError(error.message);
+  }
 }
+
 
 // ---------- Step 6: edit a post (PUT) ----------
 // Ready: fills the form with the post.
@@ -181,6 +224,15 @@ async function renamePost(post) {
   // TODO 1: ask prompt("New title:", post.title), stop if the answer is null
   // TODO 2: in try: PATCH only { title } with sendJson and the key, then load the posts
   // TODO 3: in catch call showError
+const title = prompt("New title:", post.title);
+if (title === null) return;
+
+try{
+  await sendJson("/posts/" + post.id, "PATCH", { title }, getKeys()[post.id]);
+  await loadPosts();
+} catch (error) {
+  showError(error.message);
+}
 }
 
 // ---------- events and start (ready) ----------
